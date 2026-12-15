@@ -1,0 +1,65 @@
+name: 뉴스 브리핑 자동 수집
+
+on:
+  schedule:
+    - cron: '40 22 * * *'   # KST 07:40 → 08:00 브리핑
+    - cron: '40 0 * * *'    # KST 09:40 → 10:00 브리핑
+    - cron: '40 2 * * *'    # KST 11:40 → 12:00 브리핑
+    - cron: '40 6 * * *'    # KST 15:40 → 16:00 브리핑
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: '만들 브리핑 시간대 (비우면 현재 시각으로 자동 선택)'
+        required: false
+        type: choice
+        options: ['', '08:00', '10:00', '12:00', '16:00']
+      force:
+        description: '이미 있어도 다시 만들기'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: briefing
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 시간대 결정
+        id: slot
+        run: |
+          case "${{ github.event.schedule }}" in
+            "40 22 * * *") echo "slot=08:00" >> "$GITHUB_OUTPUT" ;;
+            "40 0 * * *")  echo "slot=10:00" >> "$GITHUB_OUTPUT" ;;
+            "40 2 * * *")  echo "slot=12:00" >> "$GITHUB_OUTPUT" ;;
+            "40 6 * * *")  echo "slot=16:00" >> "$GITHUB_OUTPUT" ;;
+            *)             echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: 뉴스·시세 수집
+        env:
+          SLOT: ${{ steps.slot.outputs.slot }}
+          FORCE: ${{ inputs.force && '1' || '' }}
+        run: node scripts/collect.mjs
+
+      - name: 결과 커밋
+        run: |
+          git config user.name "briefing-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
+          git commit -m "브리핑 $(TZ=Asia/Seoul date +'%Y-%m-%d') ${{ steps.slot.outputs.slot }}"
+          git pull --rebase
+          git push
