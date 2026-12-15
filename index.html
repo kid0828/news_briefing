@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 자산 뉴스 브리핑</title>
+<meta name="claude:search" content="매일 08시, 10시, 12시, 16시에 경제·주식·부동산·거시경제 뉴스를 RSS로 모아 분야별로 정리하고 시장 지표와 규칙 기반 참고 신호를 보여주는 뉴스 브리핑 웹앱입니다. 날짜별 아카이브, 전체 기사 검색, 키워드로 직접 만드는 관심 카테고리 메뉴가 있습니다. 시장 지표 띠와 분야별 기사 목록으로 된 개인 경제 신문 같은 화면입니다.">
+<!-- 사용자 도메인을 쓰는 경우 아래 content에 "깃허브아이디/저장소이름"을 넣으세요 -->
+<meta name="repo" content="">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#ffffff,#0d3141);--ink:light-dark(#06222e,#e3f2f7);--mute:light-dark(#4a6470,#9fbcc7);--line:light-dark(#b9dbe6,#1c4a5c);--acc:#ff2e7e;--up:light-dark(#d1203f,#ff6b80);--dn:light-dark(#1a62c9,#6aa8ff);--chip:light-dark(#c9e7f1,#123c4e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Pretendard,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+a{color:inherit}button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--ink);color:var(--bg);padding:18px 0 0}
+header .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:20px;font-weight:700}
+header h1 b{color:var(--acc)}
+.sched{font-size:14px;opacity:.8}
+.search{display:flex;gap:8px;margin:16px 0 0}
+.search input{flex:1;min-height:48px;border-radius:10px;border:0;padding:0 16px;font-size:16px;background:var(--bg);color:var(--ink)}
+.search button{min-height:48px;padding:0 16px;border-radius:10px;border:2px solid var(--bg);background:transparent;color:var(--bg);cursor:pointer}
+nav.menu{display:flex;gap:4px;margin-top:14px}
+nav.menu button{border:0;background:transparent;color:var(--bg);opacity:.75;padding:12px 18px;min-height:48px;cursor:pointer;font-weight:700;font-size:16px;border-bottom:4px solid transparent}
+nav.menu button[aria-current=page]{opacity:1;border-bottom-color:var(--acc)}
+</style>
+<header>
+ <div class="wrap">
+  <div class="top">
+   <h1>내 자산 뉴스 <b>브리핑</b></h1>
+   <span class="sched" id="next">매일 08:00 · 10:00 · 12:00 · 16:00 업데이트</span>
+  </div>
+  <form class="search" id="sform" role="search">
+   <input id="q" type="search" placeholder="전체 기사 검색 — 예: 금리, 잔금대출, 반도체, 외국인" aria-label="기사 검색" autocomplete="off">
+   <button type="button" id="clear" hidden>지우기</button>
+  </form>
+  <nav class="menu" aria-label="메뉴">
+   <button id="m-brief" aria-current="page">시간대별 브리핑</button>
+   <button id="m-int">관심 뉴스</button>
+  </nav>
+ </div>
+</header>
+
+<style>
+.tape{background:var(--card);border-bottom:1px solid var(--line)}
+.tape .row{display:flex;overflow-x:auto}
+.tk{flex:none;padding:12px 18px;border-right:1px solid var(--line)}
+.tk span{display:block;font-size:13px;color:var(--mute)}
+.tk strong{font-size:18px;font-variant-numeric:tabular-nums}
+.tk em{font-style:normal;font-size:13px;margin-left:6px}
+.up{color:var(--up)}.down{color:var(--dn)}.flat{color:var(--mute)}
+</style>
+<div class="tape"><div class="wrap"><div class="row" id="tape"></div></div></div>
+
+<style>
+main{padding:24px 0 60px}
+.grid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+aside h2{font-size:14px;color:var(--mute);margin:0 0 8px;font-weight:600}
+.dates{display:flex;flex-direction:column;gap:4px;max-height:70vh;overflow:auto}
+@media(max-width:860px){.dates{flex-direction:row;max-height:none;overflow-x:auto;padding-bottom:6px}}
+.dbtn{flex:none;text-align:left;border:0;background:transparent;padding:10px 12px;border-radius:8px;cursor:pointer;min-height:44px;display:flex;justify-content:space-between;gap:10px}
+.dbtn:hover{background:var(--chip)}
+.dbtn[aria-current=true]{background:var(--ink);color:var(--bg)}
+.dbtn small{opacity:.7}
+.more{margin-top:8px;border:0;background:transparent;color:var(--mute);cursor:pointer;min-height:44px;text-decoration:underline}
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 20px}
+.slot{border:2px solid var(--ink);background:transparent;border-radius:12px;padding:8px 6px;min-height:56px;cursor:pointer;line-height:1.25}
+.slot b{display:block;font-size:17px}.slot small{font-size:12px;opacity:.8}
+.slot[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.slot:disabled{opacity:.35;cursor:default;border-style:dashed}
+.lead{margin:0 0 6px;font-size:clamp(26px,4vw,40px);line-height:1.15;letter-spacing:-.02em;font-weight:800}
+.meta{color:var(--mute);font-size:14px;margin:0 0 16px}
+.cats{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}
+.cat{border:0;background:var(--chip);border-radius:999px;padding:6px 14px;min-height:40px;cursor:pointer;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.cat[aria-pressed=true]{background:var(--acc);color:#fff}
+</style>
+<main>
+ <div class="wrap grid">
+  <aside id="side">
+   <h2>날짜별 보기</h2>
+   <div class="dates" id="dates"></div>
+   <button class="more" id="older" hidden>이전 달 불러오기</button>
+  </aside>
+  <section id="view" aria-live="polite"><p class="meta">브리핑을 불러오는 중…</p></section>
+ </div>
+</main>
+
+<style>
+.panel{border-radius:16px;padding:22px;margin:0 0 24px}
+.panel h3{margin:0 0 10px;font-size:18px}
+.panel p{margin:0 0 10px;max-width:75ch}
+.dark{background:var(--ink);color:var(--bg)}
+.pink{background:var(--acc);color:#fff}
+.lite{background:var(--card);border:1px solid var(--line)}
+.verdict{display:inline-block;background:#fff;color:#c4005a;font-weight:800;border-radius:8px;padding:4px 12px;margin:0 0 10px;font-size:18px}
+.badge{display:inline-block;border-radius:8px;padding:3px 10px;font-weight:700;font-size:15px;margin-right:8px}
+.badge.up{background:#d1203f;color:#fff}.badge.down{background:#1a62c9;color:#fff}.badge.flat{background:#8a7a2a;color:#fff}
+.small{font-size:13px;opacity:.8}
+.pts{margin:8px 0 0;padding-left:20px}.pts li{margin:4px 0}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0 4px}
+.kv div{background:color-mix(in srgb,var(--bg) 12%,transparent);border-radius:10px;padding:10px 12px}
+.kv span{display:block;font-size:13px;opacity:.8}.kv b{font-variant-numeric:tabular-nums}
+.kv .up{color:#ff8a9a}.kv .down{color:#8fc0ff}
+.flows{display:grid;gap:8px;margin-top:10px}
+.flow{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;background:var(--chip);border-radius:10px;padding:10px 12px}
+.flow b{font-size:17px}
+.sec{margin:0 0 26px}
+.sec h3{font-size:19px;margin:0 0 10px;display:flex;gap:8px;align-items:center}
+.sec h3 small{font-size:13px;color:var(--mute);font-weight:500}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.it{padding:14px 18px;border-bottom:1px solid var(--line)}
+.it:last-child{border-bottom:0}
+.it a{font-weight:700;font-size:17px;line-height:1.4;text-decoration:none}
+.it a:hover{text-decoration:underline}
+.it .m{font-size:13px;color:var(--mute);margin-top:2px}
+.it p{margin:4px 0 0;font-size:15px;color:var(--mute)}
+mark{background:#ffe26a;color:#06222e;border-radius:3px;padding:0 2px}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:28px;color:var(--mute);margin-bottom:12px}
+.disc{font-size:13px;color:var(--mute);margin:24px 0 0}
+.edit{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.edit input{flex:1 1 200px;min-height:44px;border-radius:10px;border:1px solid var(--line);padding:0 14px;font-size:16px;background:var(--card)}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--ink);color:var(--bg);cursor:pointer;font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--ink)}
+.x{border:0;background:rgba(0,0,0,.15);color:inherit;border-radius:50%;width:24px;height:24px;line-height:24px;padding:0;cursor:pointer}
+.kw{font-size:13px;color:var(--mute);margin:-6px 0 16px}
+.day{font-size:15px;font-weight:700;color:var(--mute);margin:22px 0 8px}
+.note{font-size:14px;color:var(--mute);margin:0 0 16px}
+</style>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>typeof u==='string'&&/^https:\/\//.test(u)?u:'';
+const cls=(v,ok,d)=>ok.includes(v)?v:d;
+const SLOTS=[['08:00','야간·해외'],['10:00','장 초반'],['12:00','오전 결과'],['16:00','마감·수급']];
+const DEF_INT=[{name:'재테크·절세',keywords:['ISA','연금저축','IRP','절세','세액공제']}];
+let all=[],months=[],loaded=new Set(),interests=null,serverInt=null,mode='brief',selDate=null,selSlot=null,selSec='전체',selInt='전체',editing=false,q='';
+
+const fmtDate=d=>{const [y,m,dd]=d.split('-').map(Number);const w='일월화수목금토'[new Date(y,m-1,dd).getDay()];return `${m}월 ${dd}일 (${w})`};
+const fmtTime=p=>{if(!p)return'';const d=new Date(p);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+function hl(t){t=esc(t);if(!q)return t;const k=esc(q).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return t.replace(new RegExp(k,'gi'),m=>`<mark>${m}</mark>`)}
+const cats=()=>interests||serverInt||DEF_INT;
+
+function tape(b){$('#tape').innerHTML=((b&&b.market)||[]).map(x=>`<div class="tk"><span>${esc(x.label)}</span><strong>${esc(x.value)}</strong><em class="${cls(x.dir,['up','down','flat'],'flat')}">${esc(x.change)}</em></div>`).join('')}
+function dates(){
+ const by={};all.forEach(b=>{(by[b.date]=by[b.date]||[]).push(b.slot)});
+ $('#dates').innerHTML=Object.keys(by).sort().reverse().map(d=>`<button class="dbtn" data-d="${esc(d)}" aria-current="${d===selDate&&!q&&mode==='brief'}">${esc(fmtDate(d))}<small>${by[d].length}회</small></button>`).join('')||'<p class="meta">아직 브리핑이 없어요.</p>';
+ $('#older').hidden=!months.some(m=>!loaded.has(m));
+}
+const item=(it,ctx)=>{const u=safeUrl(it.u);return `<div class="it">${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${hl(it.t)}</a>`:`<b>${hl(it.t)}</b>`}<div class="m">${esc(it.s||'')}${it.p?' · '+esc(fmtTime(it.p)):''}${ctx?' · '+esc(ctx):''}</div>${it.d?`<p>${hl(it.d)}</p>`:''}</div>`};
+
+function panel(b){
+ const p=b.panel;if(!p)return'';
+ const mk=b.market||[];
+ const kv=(p.keys||[]).map(k=>mk.find(x=>x.k===k)).filter(Boolean).map(x=>`<div><span>${esc(x.label)}</span><b>${esc(x.value)}</b> <b class="${cls(x.dir,['up','down','flat'],'flat')}">${esc(x.change)}</b></div>`).join('');
+ const rv=p.review?`<div class="panel pink"><h3>${esc(p.review.target)} — 결과</h3><div class="verdict">${esc(p.review.verdict)}</div><p>${esc(p.review.text)}</p></div>`:'';
+ const lean=p.lean?`<p><span class="badge ${cls(p.lean,['up','down','flat'],'flat')}">참고 신호: ${esc(p.leanText)}</span><span class="small">지표 변화로 계산한 자동 신호예요. 예측이 아닙니다.</span></p>`:'';
+ const fl=p.type==='close'?`<h3 style="margin-top:16px">외국인·기관·개인 순매매 (기사 제목에서 자동 추출)</h3>${(p.flows||[]).length?`<div class="flows">${p.flows.map(f=>`<div class="flow" style="color:var(--ink)"><b class="${f.side==='순매수'?'up':'down'}">${esc(f.investor)} ${esc(f.amount)} ${esc(f.side)}</b>${safeUrl(f.u)?`<a href="${esc(safeUrl(f.u))}" target="_blank" rel="noopener" class="small">${esc(f.t)}</a>`:''}</div>`).join('')}</div>`:'<p class="small">아직 수급 금액이 담긴 기사를 찾지 못했어요. 아래 \'수급·투자자 동향\' 기사를 확인하세요.</p>'}`:'';
+ return rv+`<div class="panel dark"><h3>${esc(p.title)}</h3>${lean}${(p.lines||[]).length?`<ul class="pts">${p.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}${kv?`<div class="kv">${kv}</div>`:''}${fl}</div>`;
+}
+
+function dayView(){
+ const day=all.filter(b=>b.date===selDate);
+ if(!day.length){$('#view').innerHTML='<div class="empty">이 날짜의 브리핑이 없어요.</div>';return}
+ if(!day.some(b=>b.slot===selSlot))selSlot=day.map(b=>b.slot).sort().reverse()[0];
+ const b=day.find(x=>x.slot===selSlot);tape(b);
+ const secs=b.sections||[];const names=['전체',...secs.map(s=>s.name)];if(!names.includes(selSec))selSec='전체';
+ const k=(b.market||[]).find(x=>x.k==='kospi');
+ const title={'08:00':'밤사이 뉴스와 해외시장','10:00':'장 초반 뉴스와 흐름','12:00':'오전 뉴스와 오전장 결과','16:00':'마감 정리와 수급 동향'}[b.slot]||'브리핑';
+ $('#view').innerHTML=`
+ <div class="slots" role="group" aria-label="업데이트 시각">${SLOTS.map(([s,n])=>`<button class="slot" data-s="${s}" aria-pressed="${s===selSlot}" ${day.some(x=>x.slot===s)?'':'disabled'}><b>${s}</b><small>${n}</small></button>`).join('')}</div>
+ <h2 class="lead">${esc(title)}${k?` · 코스피 ${esc(k.value)} <span class="${cls(k.dir,['up','down','flat'],'flat')}">${esc(k.change)}</span>`:''}</h2>
+ <p class="meta">${esc(fmtDate(b.date))} ${esc(b.slot)} · 새 기사 ${b.count||0}건 · 수집 ${esc(fmtTime(b.runAt))}</p>
+ ${panel(b)}
+ <div class="cats" role="group" aria-label="분야">${names.map(c=>`<button class="cat" data-c="${esc(c)}" aria-pressed="${c===selSec}">${esc(c)}</button>`).join('')}</div>
+ ${secs.filter(s=>selSec==='전체'||s.name===selSec).map(s=>`<div class="sec"><h3>${esc(s.name)} <small>${s.items.length}건</small></h3><div class="list">${s.items.map(it=>item(it)).join('')}</div></div>`).join('')||'<div class="empty">이 시간대에 새로 모인 기사가 없어요.</div>'}
+ <p class="disc">기사는 각 언론사 RSS와 구글 뉴스에서 자동으로 모은 제목·요약이며, 전문은 원문 링크에서 보세요. 참고 신호는 투자 권유가 아닙니다.</p>`;
+}
+
+function intItems(c){
+ const kws=(c.keywords||[]).map(k=>k.toLowerCase());const seen=new Set();const groups={};
+ all.forEach(b=>{
+  const add=it=>{if(seen.has(it.u))return;seen.add(it.u);(groups[b.date]=groups[b.date]||[]).push({it,ctx:b.slot})};
+  (b.picks||[]).filter(p=>p.interest===c.name).forEach(p=>p.items.forEach(add));
+  if(kws.length)(b.sections||[]).forEach(s=>s.items.forEach(it=>{const h=(it.t+' '+(it.d||'')).toLowerCase();if(kws.some(k=>h.includes(k)))add(it)}));
+ });
+ return groups;
+}
+function intView(){
+ const list=cats();
+ if(selInt!=='전체'&&!list.some(c=>c.name===selInt))selInt='전체';
+ tape(all[0]);
+ const groups={};
+ const used=new Set();list.filter(c=>selInt==='전체'||c.name===selInt).forEach(c=>{const g=intItems(c);for(const d in g)for(const x of g[d]){if(used.has(x.it.u))continue;used.add(x.it.u);(groups[d]=groups[d]||[]).push({...x,ctx:x.ctx+' · '+c.name})}});
+ const ds=Object.keys(groups).sort().reverse();
+ const cur=list.find(c=>c.name===selInt);
+ const unsaved=serverInt&&JSON.stringify(serverInt)!==JSON.stringify(list);
+ $('#view').innerHTML=`
+ <h2 class="lead">관심 뉴스</h2>
+ <p class="meta">내 관심 카테고리의 키워드가 들어간 기사를 모아 보여줘요.${unsaved?' <b style="color:var(--acc)">· 바꾼 카테고리가 아직 GitHub에 저장되지 않았어요</b>':''}</p>
+ <div class="cats" role="group" aria-label="관심 카테고리">${['전체',...list.map(c=>c.name)].map(n=>`<button class="cat" data-i="${esc(n)}" aria-pressed="${n===selInt}">${esc(n)}${editing&&n!=='전체'?`<span class="x" data-del="${esc(n)}" role="button" aria-label="${esc(n)} 삭제" tabindex="0">×</span>`:''}</button>`).join('')}</div>
+ ${cur?`<p class="kw">키워드: ${esc((cur.keywords||[]).join(', ')||'없음')}</p>`:''}
+ ${editing?`<form class="edit" id="addf"><input id="newname" maxlength="20" placeholder="카테고리 이름 — 예: 배당주" aria-label="카테고리 이름"><input id="newkw" placeholder="키워드, 쉼표로 구분 — 예: 배당, 고배당, 배당락" aria-label="키워드"><button class="btn">추가</button></form>
+ <div class="edit"><button type="button" class="btn" id="push">GitHub에 저장</button><button type="button" class="btn ghost" id="done">완료</button></div>
+ <p class="note">같은 이름으로 추가하면 키워드가 바뀌어요. 바꾼 내용은 이 화면에 바로 보이고, 'GitHub에 저장'을 해야 자동 수집에도 반영됩니다. 이미 모인 기사에서도 키워드로 찾아 보여줘요.</p>`:`<div class="edit"><button class="btn ghost" id="editb">카테고리 편집</button></div>`}
+ ${ds.map(d=>`<div class="day">${esc(fmtDate(d))}</div><div class="list">${groups[d].map(g=>item(g.it,g.ctx)).join('')}</div>`).join('')||'<div class="empty">이 카테고리에 맞는 기사가 아직 없어요.</div>'}`;
+}
+
+function searchView(){
+ const k=q.toLowerCase();const hits=[];const seen=new Set();
+ all.forEach(b=>[...(b.sections||[]).map(s=>[s.name,s.items]),...(b.picks||[]).map(p=>[p.interest,p.items])].forEach(([n,its])=>its.forEach(it=>{
+  if(seen.has(it.u))return;if((it.t+' '+(it.d||'')+' '+(it.s||'')).toLowerCase().includes(k)){seen.add(it.u);hits.push({it,ctx:`${fmtDate(b.date)} ${b.slot} · ${n}`})}
+ })));
+ const rest=months.some(m=>!loaded.has(m));
+ $('#view').innerHTML=`<h2 class="lead">“${esc(q)}” 검색 결과</h2><p class="meta">기사 ${hits.length}건${rest?' · 이전 달 기사도 찾는 중…':''}</p><div class="list">${hits.slice(0,300).map(h=>item(h.it,h.ctx)).join('')||'<div class="it">일치하는 기사가 없어요. 다른 단어로 찾아보세요.</div>'}</div>`;
+ if(rest)loadAll().then(()=>q&&searchView());
+}
+
+function render(){
+ $('#m-brief').setAttribute('aria-current',mode==='brief'?'page':'false');
+ $('#m-int').setAttribute('aria-current',mode==='int'?'page':'false');
+ $('#side').hidden=mode==='int'&&!q;
+ dates();
+ if(q)return searchView();
+ if(!all.length){$('#view').innerHTML='<div class="empty">아직 브리핑이 없어요. 다음 업데이트 시각에 첫 브리핑이 들어옵니다. (GitHub Actions에서 직접 실행할 수도 있어요)</div>';return}
+ mode==='int'?intView():dayView();
+}
+
+function repoInfo(){
+ const meta=document.querySelector('meta[name=repo]');if(meta&&meta.content.includes('/'))return meta.content.trim();
+ const h=location.hostname;if(h.endsWith('.github.io')){const seg=location.pathname.split('/').filter(Boolean)[0];return `${h.split('.')[0]}/${seg||h}`}
+ return '';
+}
+function saveInt(list){interests=list;try{localStorage.setItem('interests2',JSON.stringify(list))}catch(_){}render()}
+function note(t){const p=document.createElement('div');p.className='empty';p.textContent=t;$('#view').prepend(p);setTimeout(()=>p.remove(),9000)}
+async function pushInt(){
+ const json=JSON.stringify({categories:cats()},null,1)+'\n';
+ let ok=false;try{await navigator.clipboard.writeText(json);ok=true}catch(_){}
+ const r=repoInfo();if(r)window.open(`https://github.com/${r}/edit/main/config/interests.json`,'_blank','noopener');
+ note(ok?(r?'카테고리 목록을 복사했어요. 열린 GitHub 편집 화면에서 내용을 모두 지우고 붙여넣은 뒤 Commit changes를 누르세요.':'카테고리 목록을 복사했어요. 저장소의 config/interests.json에 붙여넣고 Commit 하세요.'):'복사하지 못했어요. 이 내용을 config/interests.json에 붙여넣어 주세요: '+json);
+}
+
+$('#m-brief').addEventListener('click',()=>{mode='brief';editing=false;render()});
+$('#m-int').addEventListener('click',()=>{mode='int';render()});
+$('#older').addEventListener('click',()=>{const m=months.find(x=>!loaded.has(x));if(m)loadMonth(m).then(render)});
+$('#dates').addEventListener('click',e=>{const t=e.target.closest('.dbtn');if(!t)return;mode='brief';selDate=t.dataset.d;selSlot=null;q='';$('#q').value='';$('#clear').hidden=true;try{location.hash='d-'+selDate}catch(_){}render()});
+$('#view').addEventListener('click',e=>{
+ const del=e.target.closest('[data-del]');if(del){e.stopPropagation();saveInt(cats().filter(c=>c.name!==del.dataset.del));return}
+ const s=e.target.closest('.slot');if(s&&!s.disabled){selSlot=s.dataset.s;render();return}
+ const c=e.target.closest('[data-c]');if(c){selSec=c.dataset.c;render();return}
+ const i=e.target.closest('[data-i]');if(i){selInt=i.dataset.i;render();return}
+ if(e.target.closest('#editb')){editing=true;render();$('#newname')&&$('#newname').focus();return}
+ if(e.target.closest('#done')){editing=false;render();return}
+ if(e.target.closest('#push'))pushInt();
+});
+$('#view').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.del){e.preventDefault();e.target.click()}});
+$('#view').addEventListener('submit',e=>{
+ if(e.target.id!=='addf')return;e.preventDefault();
+ const n=$('#newname').value.trim();const kw=$('#newkw').value.split(/[,，]/).map(x=>x.trim()).filter(Boolean);
+ if(!n)return;const kws=kw.length?kw:[n];
+ const list=cats().filter(c=>c.name!==n);saveInt([...list,{name:n,keywords:kws}]);selInt=n;render();
+});
+let tm;$('#q').addEventListener('input',e=>{clearTimeout(tm);tm=setTimeout(()=>{q=e.target.value.trim();$('#clear').hidden=!q;render()},250)});
+$('#sform').addEventListener('submit',e=>{e.preventDefault();q=$('#q').value.trim();$('#clear').hidden=!q;render()});
+$('#clear').addEventListener('click',()=>{q='';$('#q').value='';$('#clear').hidden=true;render()});
+addEventListener('hashchange',()=>{const m=location.hash.match(/^#d-(\d{4}-\d{2}-\d{2})$/);if(m){mode='brief';selDate=m[1];render()}});
+
+function nextRun(){const now=new Date(),h=now.getHours()+now.getMinutes()/60,n=[8,10,12,16].find(x=>x>h);$('#next').textContent=`매일 08:00 · 10:00 · 12:00 · 16:00 업데이트 — 다음 ${n?String(n).padStart(2,'0')+':00':'내일 08:00'}`}
+nextRun();setInterval(nextRun,60000);
+
+const getJSON=async u=>{const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()};
+async function loadMonth(m,force){
+ if(loaded.has(m)&&!force)return;
+ const arr=await getJSON(`data/${m}.json`).catch(()=>[]);loaded.add(m);
+ const ids=new Set(arr.map(b=>b.id));all=[...all.filter(b=>!ids.has(b.id)),...arr.filter(b=>b&&b.date&&b.slot)].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+}
+async function loadAll(){for(const m of months)if(!loaded.has(m))await loadMonth(m)}
+async function refresh(first){
+ try{
+  months=(await getJSON('data/months.json')).sort().reverse();
+  const recent=months.slice(0,2);for(const m of recent)await loadMonth(m,true);
+  const h=location.hash.match(/^#d-(\d{4}-\d{2}-\d{2})$/);
+  if(h&&!all.some(b=>b.date===h[1])){const m=h[1].slice(0,7);if(months.includes(m))await loadMonth(m)}
+  if(!selDate||!all.some(b=>b.date===selDate))selDate=(h&&all.some(b=>b.date===h[1]))?h[1]:(all[0]&&all[0].date);
+  if(first||!editing)render();
+ }catch(e){if(first)$('#view').innerHTML='<div class="empty">브리핑을 불러오지 못했어요. 새로고침해 주세요.</div>'}
+}
+(async()=>{
+ try{serverInt=(await getJSON('config/interests.json')).categories}catch(_){}
+ try{const l=JSON.parse(localStorage.getItem('interests2')||'null');if(Array.isArray(l))interests=l}catch(_){}
+ await refresh(true);
+ setInterval(()=>refresh(false),5*60*1000);
+})();
+}
+</script>
+</body>
+</html>

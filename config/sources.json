@@ -1,0 +1,16 @@
+{
+ "_설명": "뉴스를 모을 RSS 주소 목록입니다. 동작하지 않는 주소는 실행 기록(Actions 로그)에 표시되고 건너뜁니다. 자유롭게 추가·삭제하세요.",
+ "feeds": [
+  { "name": "한국경제 증권", "url": "https://www.hankyung.com/feed/finance" },
+  { "name": "한국경제 경제", "url": "https://www.hankyung.com/feed/economy" },
+  { "name": "한국경제 부동산", "url": "https://www.hankyung.com/feed/realestate" },
+  { "name": "한국경제 국제", "url": "https://www.hankyung.com/feed/international" },
+  { "name": "한국경제 IT", "url": "https://www.hankyung.com/feed/it" },
+  { "name": "연합뉴스 경제", "url": "https://www.yna.co.kr/rss/economy.xml" },
+  { "name": "연합뉴스 마켓", "url": "https://www.yna.co.kr/rss/market.xml" },
+  { "name": "매일경제 경제", "url": "https://www.mk.co.kr/rss/30100041/" },
+  { "name": "매일경제 증권", "url": "https://www.mk.co.kr/rss/50200011/" },
+  { "name": "매일경제 부동산", "url": "https://www.mk.co.kr/rss/50300009/" }
+ ],
+ "googleNews": true
+}
