@@ -30,15 +30,15 @@ header h1 b{color:var(--acc)}
 .search{display:flex;gap:8px;margin:16px 0 0}
 .search input{flex:1;min-height:48px;border-radius:10px;border:0;padding:0 16px;font-size:16px;background:var(--bg);color:var(--ink)}
 .search button{min-height:48px;padding:0 16px;border-radius:10px;border:2px solid var(--bg);background:transparent;color:var(--bg);cursor:pointer}
-nav.menu{display:flex;gap:4px;margin-top:14px}
-nav.menu button{border:0;background:transparent;color:var(--bg);opacity:.75;padding:12px 18px;min-height:48px;cursor:pointer;font-weight:700;font-size:16px;border-bottom:4px solid transparent}
+nav.menu{display:flex;gap:4px;margin-top:14px;overflow-x:auto}
+nav.menu button{flex:none;border:0;background:transparent;color:var(--bg);opacity:.75;padding:12px 18px;min-height:48px;cursor:pointer;font-weight:700;font-size:16px;border-bottom:4px solid transparent}
 nav.menu button[aria-current=page]{opacity:1;border-bottom-color:var(--acc)}
 </style>
 <header>
  <div class="wrap">
   <div class="top">
    <h1>내 자산 뉴스 <b>브리핑</b></h1>
-   <span class="sched" id="next">매일 08:00 · 10:00 · 12:00 · 16:00 업데이트</span>
+   <span class="sched" id="next">매일 08:00 · 10:00 · 13:00 · 17:00 업데이트</span>
   </div>
   <form class="search" id="sform" role="search">
    <input id="q" type="search" placeholder="전체 기사 검색 — 예: 금리, 잔금대출, 반도체, 외국인" aria-label="기사 검색" autocomplete="off">
@@ -47,6 +47,7 @@ nav.menu button[aria-current=page]{opacity:1;border-bottom-color:var(--acc)}
   <nav class="menu" aria-label="메뉴">
    <button id="m-brief" aria-current="page">시간대별 브리핑</button>
    <button id="m-int">관심 뉴스</button>
+   <button id="m-cloud">키워드 클라우드</button>
   </nav>
  </div>
 </header>
@@ -74,7 +75,7 @@ aside h2{font-size:14px;color:var(--mute);margin:0 0 8px;font-weight:600}
 .dbtn[aria-current=true]{background:var(--ink);color:var(--bg)}
 .dbtn small{opacity:.7}
 .more{margin-top:8px;border:0;background:transparent;color:var(--mute);cursor:pointer;min-height:44px;text-decoration:underline}
-.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 20px}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:0 0 20px}
 .slot{border:2px solid var(--ink);background:transparent;border-radius:12px;padding:8px 6px;min-height:56px;cursor:pointer;line-height:1.25}
 .slot b{display:block;font-size:17px}.slot small{font-size:12px;opacity:.8}
 .slot[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -136,6 +137,16 @@ mark{background:#ffe26a;color:#06222e;border-radius:3px;padding:0 2px}
 .kw{font-size:13px;color:var(--mute);margin:-6px 0 16px}
 .day{font-size:15px;font-weight:700;color:var(--mute);margin:22px 0 8px}
 .note{font-size:14px;color:var(--mute);margin:0 0 16px}
+.latest{border:0;background:var(--acc);color:#fff;border-radius:999px;padding:6px 14px;min-height:40px;cursor:pointer;font-weight:700;margin:0 0 12px}
+.cloud{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 20px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 16px;min-height:320px;margin:0 0 24px}
+.cloud button{border:0;background:transparent;cursor:pointer;line-height:1.1;font-weight:800;padding:4px 2px;letter-spacing:-.02em}
+.cloud button:hover{text-decoration:underline}
+.c0{color:var(--ink)}.c1{color:var(--acc)}.c2{color:var(--dn)}.c3{color:var(--up)}.c4{color:var(--mute)}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:7em minmax(0,1fr) 3em;gap:10px;align-items:center;border:0;background:transparent;padding:4px 0;cursor:pointer;text-align:left;min-height:36px}
+.bar i{display:block;height:14px;border-radius:7px;background:var(--acc)}
+.bar span:last-child{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.opts{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
 </style>
 
 <script>
@@ -144,9 +155,10 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl=u=>typeof u==='string'&&/^https:\/\//.test(u)?u:'';
 const cls=(v,ok,d)=>ok.includes(v)?v:d;
-const SLOTS=[['08:00','야간·해외'],['10:00','장 초반'],['12:00','오전 결과'],['16:00','마감·수급']];
+const SLOTS=[['08:00','야간·해외'],['10:00','장 초반'],['13:00','오전 결과'],['17:00','마감·수급']];
+const OLD_SLOTS={'12:00':'오전 결과','16:00':'마감·수급'};
 const DEF_INT=[{name:'재테크·절세',keywords:['ISA','연금저축','IRP','절세','세액공제']}];
-let all=[],months=[],loaded=new Set(),interests=null,serverInt=null,mode='brief',selDate=null,selSlot=null,selSec='전체',selInt='전체',editing=false,q='';
+let follow=true,period='today',cloudSec='전체',all=[],months=[],loaded=new Set(),interests=null,serverInt=null,mode='brief',selDate=null,selSlot=null,selSec='전체',selInt='전체',editing=false,q='';
 
 const fmtDate=d=>{const [y,m,dd]=d.split('-').map(Number);const w='일월화수목금토'[new Date(y,m-1,dd).getDay()];return `${m}월 ${dd}일 (${w})`};
 const fmtTime=p=>{if(!p)return'';const d=new Date(p);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
@@ -171,6 +183,18 @@ function panel(b){
  return rv+`<div class="panel dark"><h3>${esc(p.title)}</h3>${lean}${(p.lines||[]).length?`<ul class="pts">${p.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}${kv?`<div class="kv">${kv}</div>`:''}${fl}</div>`;
 }
 
+function slotList(day){
+ const names=Object.fromEntries([...SLOTS,...Object.entries(OLD_SLOTS)]);
+ if(day.length&&day[0].date<todayStr())return [...new Set(day.map(x=>x.slot))].sort().map(s=>[s,names[s]||'브리핑']);
+ const extra=Object.keys(OLD_SLOTS).filter(s=>day.some(x=>x.slot===s)).map(s=>[s,OLD_SLOTS[s]]);
+ return [...SLOTS,...extra].sort((a,b)=>a[0].localeCompare(b[0]));
+}
+function todayStr(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function slotWait(date,s){
+ if(date<todayStr())return '자료 없음';
+ const d=new Date();const now=d.getHours()*60+d.getMinutes();const [h,m]=s.split(':').map(Number);
+ return now<h*60+m-15?'예정':'준비 중';
+}
 function dayView(){
  const day=all.filter(b=>b.date===selDate);
  if(!day.length){$('#view').innerHTML='<div class="empty">이 날짜의 브리핑이 없어요.</div>';return}
@@ -178,9 +202,10 @@ function dayView(){
  const b=day.find(x=>x.slot===selSlot);tape(b);
  const secs=b.sections||[];const names=['전체',...secs.map(s=>s.name)];if(!names.includes(selSec))selSec='전체';
  const k=(b.market||[]).find(x=>x.k==='kospi');
- const title={'08:00':'밤사이 뉴스와 해외시장','10:00':'장 초반 뉴스와 흐름','12:00':'오전 뉴스와 오전장 결과','16:00':'마감 정리와 수급 동향'}[b.slot]||'브리핑';
+ const title={'08:00':'밤사이 뉴스와 해외시장','10:00':'장 초반 뉴스와 흐름','12:00':'오전 뉴스와 오전장 결과','13:00':'오전 뉴스와 오전장 결과','16:00':'마감 정리와 수급 동향','17:00':'마감 정리와 수급 동향'}[b.slot]||'브리핑';
  $('#view').innerHTML=`
- <div class="slots" role="group" aria-label="업데이트 시각">${SLOTS.map(([s,n])=>`<button class="slot" data-s="${s}" aria-pressed="${s===selSlot}" ${day.some(x=>x.slot===s)?'':'disabled'}><b>${s}</b><small>${n}</small></button>`).join('')}</div>
+ ${!follow?'<button class="latest" id="golatest">최신 브리핑 보기</button>':''}
+ <div class="slots" role="group" aria-label="업데이트 시각">${slotList(day).map(([s,n])=>{const has=day.some(x=>x.slot===s);return `<button class="slot" data-s="${s}" aria-pressed="${s===selSlot}" ${has?'':'disabled'}><b>${s}</b><small>${has?n:slotWait(b.date,s)}</small></button>`}).join('')}</div>
  <h2 class="lead">${esc(title)}${k?` · 코스피 ${esc(k.value)} <span class="${cls(k.dir,['up','down','flat'],'flat')}">${esc(k.change)}</span>`:''}</h2>
  <p class="meta">${esc(fmtDate(b.date))} ${esc(b.slot)} · 새 기사 ${b.count||0}건 · 수집 ${esc(fmtTime(b.runAt))}</p>
  ${panel(b)}
@@ -218,6 +243,38 @@ function intView(){
  ${ds.map(d=>`<div class="day">${esc(fmtDate(d))}</div><div class="list">${groups[d].map(g=>item(g.it,g.ctx)).join('')}</div>`).join('')||'<div class="empty">이 카테고리에 맞는 기사가 아직 없어요.</div>'}`;
 }
 
+const STOP=new Set('기자 뉴스 속보 종합 단독 포토 영상 사진 오늘 내일 어제 올해 내년 지난해 이번 지난 관련 위해 대한 통해 따라 이후 가운데 기사 만에 한다 했다 있다 없다 된다 됐다 이상 이하 이날 당시 최근 현재 대해 등 및 것 수 더 또 첫 중 년 월 일 억원 조원 만원 개월 시간 오전 오후 하루 이틀 사흘 연속 기준 대비 전년 동기 전날 전일 한경 매경 연합뉴스 머니투데이 이데일리 뉴시스 뉴스1 서울경제 아시아경제 헤럴드경제 파이낸셜뉴스 올라 내려 나서 밝혀 보여 받아 넘어 있어 없어 위한 하는 되는 대한민국 undefined null 조선비즈 비즈니스워치 한국경제 매일경제 YTN SBS KBS MBC JTBC 경향신문 한겨레 중앙일보 조선일보 동아일보 the and for with'.split(' '));
+const JOSA=/(으로서|으로써|에서는|에게서|으로는|이라는|이라고|이라며|라는|라며|에서|에게|으로|부터|까지|보다|처럼|만큼|이나|이며|이고|에는|와는|과는|에도|은|는|이|가|을|를|에|의|로|와|과|도|만)$/;
+function words(t){
+ return String(t||'').replace(/\[[^\]]*\]|\([^)]*\)|<[^>]*>|…/g,' ').split(/[^가-힣A-Za-z0-9&]+/).map(w=>{
+  if(/^[가-힣]+$/.test(w)&&w.length>2){w=w.replace(JOSA,'');if(w.length>2&&w.endsWith('들'))w=w.slice(0,-1)}
+  return w}).filter(w=>w.length>=2&&!/^[0-9]/.test(w)&&!STOP.has(w));
+}
+function cloudView(){
+ const latest=all[0]&&all[0].date;const days={today:1,d3:3,d7:7,all:9999}[period]||1;
+ const dates=[...new Set(all.map(b=>b.date))].sort().reverse().slice(0,days);
+ const docs=all.filter(b=>dates.includes(b.date));
+ const secNames=['전체',...new Set(docs.flatMap(b=>(b.sections||[]).map(s=>s.name)))];if(!secNames.includes(cloudSec))cloudSec='전체';
+ const cnt=new Map();const seen=new Set();let n=0;
+ docs.forEach(b=>(b.sections||[]).filter(s=>cloudSec==='전체'||s.name===cloudSec).forEach(s=>s.items.forEach(it=>{
+  if(seen.has(it.u))return;seen.add(it.u);n++;new Set(words(it.t)).forEach(w=>cnt.set(w,(cnt.get(w)||0)+1));
+ })));
+ const top=[...cnt].filter(([,c])=>c>=2).sort((a,b)=>b[1]-a[1]).slice(0,70);
+ const max=top[0]?top[0][1]:1,min=top.length?top[top.length-1][1]:1;
+ const size=c=>Math.round(14+42*Math.sqrt((c-min)/Math.max(1,max-min)));
+ const hash=w=>[...w].reduce((h,ch)=>(h*31+ch.charCodeAt(0))>>>0,7);
+ const shuffled=[...top].sort((a,b)=>hash(a[0])-hash(b[0]));
+ tape(all[0]);
+ const P=[['today','최신 날짜'],['d3','최근 3일'],['d7','최근 7일'],['all','불러온 전체']];
+ $('#view').innerHTML=`
+ <h2 class="lead">키워드 클라우드</h2>
+ <p class="meta">${dates.length?esc(fmtDate(dates[dates.length-1]))+(dates.length>1?' ~ '+esc(fmtDate(dates[0])):''):''} · 기사 ${n}건의 제목에서 많이 나온 단어예요. 단어를 누르면 관련 기사를 찾아줘요.</p>
+ <div class="opts" role="group" aria-label="기간">${P.map(([k,l])=>`<button class="cat" data-pd="${k}" aria-pressed="${k===period}">${l}</button>`).join('')}</div>
+ <div class="opts" role="group" aria-label="분야">${secNames.map(c=>`<button class="cat" data-cs="${esc(c)}" aria-pressed="${c===cloudSec}">${esc(c)}</button>`).join('')}</div>
+ ${top.length?`<div class="cloud">${shuffled.map(([w,c])=>`<button data-w="${esc(w)}" class="c${hash(w)%5}" style="font-size:${size(c)}px" title="${c}건">${esc(w)}</button>`).join('')}</div>
+ <div class="panel lite"><h3>많이 나온 단어 20</h3><div class="bars">${top.slice(0,20).map(([w,c])=>`<button class="bar" data-w="${esc(w)}"><span>${esc(w)}</span><i style="width:${Math.max(4,c/max*100)}%"></i><span>${c}건</span></button>`).join('')}</div></div>`:'<div class="empty">아직 단어를 모을 기사가 부족해요.</div>'}
+ <p class="disc">제목을 단어로 자르고 조사·흔한 단어를 빼서 센 결과예요. 한 기사에서 같은 단어는 한 번만 셉니다.</p>`;
+}
 function searchView(){
  const k=q.toLowerCase();const hits=[];const seen=new Set();
  all.forEach(b=>[...(b.sections||[]).map(s=>[s.name,s.items]),...(b.picks||[]).map(p=>[p.interest,p.items])].forEach(([n,its])=>its.forEach(it=>{
@@ -231,11 +288,12 @@ function searchView(){
 function render(){
  $('#m-brief').setAttribute('aria-current',mode==='brief'?'page':'false');
  $('#m-int').setAttribute('aria-current',mode==='int'?'page':'false');
- $('#side').hidden=mode==='int'&&!q;
+ $('#m-cloud').setAttribute('aria-current',mode==='cloud'?'page':'false');
+ $('#side').hidden=mode!=='brief'&&!q;
  dates();
  if(q)return searchView();
  if(!all.length){$('#view').innerHTML='<div class="empty">아직 브리핑이 없어요. 다음 업데이트 시각에 첫 브리핑이 들어옵니다. (GitHub Actions에서 직접 실행할 수도 있어요)</div>';return}
- mode==='int'?intView():dayView();
+ mode==='int'?intView():mode==='cloud'?cloudView():dayView();
 }
 
 function repoInfo(){
@@ -254,11 +312,16 @@ async function pushInt(){
 
 $('#m-brief').addEventListener('click',()=>{mode='brief';editing=false;render()});
 $('#m-int').addEventListener('click',()=>{mode='int';render()});
+$('#m-cloud').addEventListener('click',()=>{mode='cloud';editing=false;render()});
 $('#older').addEventListener('click',()=>{const m=months.find(x=>!loaded.has(x));if(m)loadMonth(m).then(render)});
-$('#dates').addEventListener('click',e=>{const t=e.target.closest('.dbtn');if(!t)return;mode='brief';selDate=t.dataset.d;selSlot=null;q='';$('#q').value='';$('#clear').hidden=true;try{location.hash='d-'+selDate}catch(_){}render()});
+$('#dates').addEventListener('click',e=>{const t=e.target.closest('.dbtn');if(!t)return;mode='brief';selDate=t.dataset.d;selSlot=null;follow=false;q='';$('#q').value='';$('#clear').hidden=true;try{location.hash='d-'+selDate}catch(_){}render()});
 $('#view').addEventListener('click',e=>{
  const del=e.target.closest('[data-del]');if(del){e.stopPropagation();saveInt(cats().filter(c=>c.name!==del.dataset.del));return}
- const s=e.target.closest('.slot');if(s&&!s.disabled){selSlot=s.dataset.s;render();return}
+ if(e.target.closest('#golatest')){follow=true;selDate=all[0]&&all[0].date;selSlot=null;render();return}
+ const s=e.target.closest('.slot');if(s&&!s.disabled){selSlot=s.dataset.s;follow=false;render();return}
+ const w=e.target.closest('[data-w]');if(w){q=w.dataset.w;$('#q').value=q;$('#clear').hidden=false;render();try{scrollTo(0,0)}catch(_){}return}
+ const pd=e.target.closest('[data-pd]');if(pd){period=pd.dataset.pd;render();return}
+ const cs=e.target.closest('[data-cs]');if(cs){cloudSec=cs.dataset.cs;render();return}
  const c=e.target.closest('[data-c]');if(c){selSec=c.dataset.c;render();return}
  const i=e.target.closest('[data-i]');if(i){selInt=i.dataset.i;render();return}
  if(e.target.closest('#editb')){editing=true;render();$('#newname')&&$('#newname').focus();return}
@@ -275,9 +338,9 @@ $('#view').addEventListener('submit',e=>{
 let tm;$('#q').addEventListener('input',e=>{clearTimeout(tm);tm=setTimeout(()=>{q=e.target.value.trim();$('#clear').hidden=!q;render()},250)});
 $('#sform').addEventListener('submit',e=>{e.preventDefault();q=$('#q').value.trim();$('#clear').hidden=!q;render()});
 $('#clear').addEventListener('click',()=>{q='';$('#q').value='';$('#clear').hidden=true;render()});
-addEventListener('hashchange',()=>{const m=location.hash.match(/^#d-(\d{4}-\d{2}-\d{2})$/);if(m){mode='brief';selDate=m[1];render()}});
+addEventListener('hashchange',()=>{const m=location.hash.match(/^#d-(\d{4}-\d{2}-\d{2})$/);if(m){mode='brief';selDate=m[1];follow=m[1]===(all[0]&&all[0].date)&&follow;render()}});
 
-function nextRun(){const now=new Date(),h=now.getHours()+now.getMinutes()/60,n=[8,10,12,16].find(x=>x>h);$('#next').textContent=`매일 08:00 · 10:00 · 12:00 · 16:00 업데이트 — 다음 ${n?String(n).padStart(2,'0')+':00':'내일 08:00'}`}
+function nextRun(){const now=new Date(),h=now.getHours()+now.getMinutes()/60,n=[8,10,13,17].find(x=>x>h);$('#next').textContent=`매일 08:00 · 10:00 · 13:00 · 17:00 업데이트 — 다음 ${n?String(n).padStart(2,'0')+':00':'내일 08:00'}`}
 nextRun();setInterval(nextRun,60000);
 
 const getJSON=async u=>{const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()};
@@ -293,7 +356,9 @@ async function refresh(first){
   const recent=months.slice(0,2);for(const m of recent)await loadMonth(m,true);
   const h=location.hash.match(/^#d-(\d{4}-\d{2}-\d{2})$/);
   if(h&&!all.some(b=>b.date===h[1])){const m=h[1].slice(0,7);if(months.includes(m))await loadMonth(m)}
-  if(!selDate||!all.some(b=>b.date===selDate))selDate=(h&&all.some(b=>b.date===h[1]))?h[1]:(all[0]&&all[0].date);
+  if(h&&first&&all.some(b=>b.date===h[1])&&h[1]!==(all[0]&&all[0].date))follow=false;
+  if(follow){selDate=all[0]&&all[0].date;selSlot=null}
+  else if(!selDate||!all.some(b=>b.date===selDate))selDate=(h&&all.some(b=>b.date===h[1]))?h[1]:(all[0]&&all[0].date);
   if(first||!editing)render();
  }catch(e){if(first)$('#view').innerHTML='<div class="empty">브리핑을 불러오지 못했어요. 새로고침해 주세요.</div>'}
 }
@@ -301,7 +366,7 @@ async function refresh(first){
  try{serverInt=(await getJSON('config/interests.json')).categories}catch(_){}
  try{const l=JSON.parse(localStorage.getItem('interests2')||'null');if(Array.isArray(l))interests=l}catch(_){}
  await refresh(true);
- setInterval(()=>refresh(false),5*60*1000);
+ setInterval(()=>refresh(false),3*60*1000);
 })();
 }
 </script>

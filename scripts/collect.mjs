@@ -8,8 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
-const SLOTS = ['08:00', '10:00', '12:00', '16:00'];
-const PER_SECTION = 10, PER_INTEREST = 6;
+const SLOTS = ['08:00', '10:00', '13:00', '17:00'];
+// 각 브리핑을 만들기 시작하는 시각(한국시간). 이 시각이 지나면 해당 브리핑을 만들고, 이미 있으면 건너뜁니다.
+const OPEN = { '08:00': 7 * 60 + 45, '10:00': 9 * 60 + 45, '13:00': 12 * 60 + 45, '17:00': 16 * 60 + 45 };
+const PER_SECTION = 12, PER_INTEREST = 6;
 const UA = 'Mozilla/5.0 (compatible; news-briefing-bot/1.0; +https://github.com)';
 
 const readJSON = async (p, fb) => { try { return JSON.parse(await readFile(p, 'utf8')); } catch { return fb; } };
@@ -24,12 +26,12 @@ const dow = kst.getUTCDay();
 function pickSlot() {
   const s = (process.env.SLOT || '').trim();
   if (SLOTS.includes(s)) return s;
-  if (hm < 9 * 60 + 30) return '08:00';
-  if (hm < 11 * 60 + 30) return '10:00';
-  if (hm < 15 * 60) return '12:00';
-  return '16:00';
+  let cur = null;
+  for (const x of SLOTS) if (hm >= OPEN[x]) cur = x;
+  return cur;
 }
 const slot = pickSlot();
+if (!slot) { console.log('아직 첫 브리핑(08:00) 준비 시각 전 — 건너뜀'); process.exit(0); }
 const id = `${today}-${slot.replace(':', '')}`;
 const month = today.slice(0, 7);
 
@@ -158,7 +160,7 @@ function buildPanel(mk, prevDocs, sections) {
     const lean = leanOf(s);
     return { type: 'open', title: '장 초반 흐름과 오전장 참고 신호', lean, leanText: LEAN[lean], lines: [lineK, lineQ, `밤사이 해외 신호 점수 ${sg.score >= 0 ? '+' : ''}${sg.score}, 장 초반 흐름 반영`].filter(Boolean), base: k ? k.price : null, keys: ['kospi', 'kosdaq', 'usdkrw'] };
   }
-  if (slot === '12:00') {
+  if (slot === '13:00') {
     const b10 = find('10:00'); const base = b10?.panel?.base; let review = null, mom = 0;
     if (k && base) {
       const mv = (k.price - base) / base * 100; const act = moveDir(mv); mom = act === 'up' ? 1 : act === 'down' ? -1 : 0;
@@ -169,10 +171,10 @@ function buildPanel(mk, prevDocs, sections) {
     const lean = leanOf(s);
     return { type: 'midday', title: '오전장 결과와 오후장 참고 신호', review, lean, leanText: LEAN[lean], lines: [lineK, lineQ, '오후장 신호는 오전 흐름(추세)과 환율 움직임으로 계산해요'].filter(Boolean), base: k ? k.price : null, keys: ['kospi', 'kosdaq', 'usdkrw'] };
   }
-  const b12 = find('12:00'); const base = b12?.panel?.base; let review = null;
+  const b12 = find('13:00'); const base = b12?.panel?.base; let review = null;
   if (k && base) {
     const mv = (k.price - base) / base * 100;
-    review = { target: '12:00 오후장 참고 신호', verdict: verdict(b12.panel.lean, moveDir(mv)), text: `12:00 신호는 '${LEAN[b12.panel.lean]}'였고, 오후에 코스피는 ${mv >= 0 ? '+' : ''}${mv.toFixed(2)}% 움직였어요 (${fmt(base, 2)} → ${k.value}).` };
+    review = { target: '13:00 오후장 참고 신호', verdict: verdict(b12.panel.lean, moveDir(mv)), text: `12:00 신호는 '${LEAN[b12.panel.lean]}'였고, 오후에 코스피는 ${mv >= 0 ? '+' : ''}${mv.toFixed(2)}% 움직였어요 (${fmt(base, 2)} → ${k.value}).` };
   }
   const flowItems = (sections.find(s => s.name === '수급·투자자 동향')?.items || []).concat(sections.find(s => s.name === '국내 증시')?.items || []);
   return { type: 'close', title: '마감 정리와 외국인·기관 동향', review, lines: [lineK, lineQ].filter(Boolean), flows: flowsFrom(flowItems), keys: ['kospi', 'kosdaq', 'usdkrw'] };
