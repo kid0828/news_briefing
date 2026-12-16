@@ -123,6 +123,13 @@ aside h2{font-size:14px;color:var(--mute);margin:0 0 8px;font-weight:600}
 .it{padding:14px 18px;border-bottom:1px solid var(--line)}
 .it:last-child{border-bottom:0}
 .it a{font-weight:700;font-size:17px;line-height:1.4;text-decoration:none}
+.it.read a{color:var(--mute);font-weight:500}
+.it.read{background:color-mix(in srgb,var(--chip) 35%,transparent)}
+.rd{border:1px solid var(--line);background:transparent;border-radius:999px;padding:2px 10px;margin-left:8px;font-size:12px;cursor:pointer;min-height:28px;color:var(--mute)}
+.it.read .rd{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.readbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+.readbar .cat{min-height:40px}
+.readbar span{font-size:14px;color:var(--mute)}
 .it a:hover{text-decoration:underline}
 .it .m{font-size:13px;color:var(--mute);margin-top:2px}
 .it p{margin:4px 0 0;font-size:15px;color:var(--mute)}
@@ -158,7 +165,7 @@ const cls=(v,ok,d)=>ok.includes(v)?v:d;
 const SLOTS=[['08:00','야간·해외'],['10:00','장 초반'],['13:00','오전 결과'],['17:00','마감·수급']];
 const OLD_SLOTS={'12:00':'오전 결과','16:00':'마감·수급'};
 const DEF_INT=[{name:'재테크·절세',keywords:['ISA','연금저축','IRP','절세','세액공제']}];
-let follow=true,period='today',cloudSec='전체',all=[],months=[],loaded=new Set(),interests=null,serverInt=null,mode='brief',selDate=null,selSlot=null,selSec='전체',selInt='전체',editing=false,q='';
+let readSet=new Set(),unreadOnly=false,follow=true,period='today',cloudSec='전체',all=[],months=[],loaded=new Set(),interests=null,serverInt=null,mode='brief',selDate=null,selSlot=null,selSec='전체',selInt='전체',editing=false,q='';
 
 const fmtDate=d=>{const [y,m,dd]=d.split('-').map(Number);const w='일월화수목금토'[new Date(y,m-1,dd).getDay()];return `${m}월 ${dd}일 (${w})`};
 const fmtTime=p=>{if(!p)return'';const d=new Date(p);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
@@ -171,7 +178,16 @@ function dates(){
  $('#dates').innerHTML=Object.keys(by).sort().reverse().map(d=>`<button class="dbtn" data-d="${esc(d)}" aria-current="${d===selDate&&!q&&mode==='brief'}">${esc(fmtDate(d))}<small>${by[d].length}회</small></button>`).join('')||'<p class="meta">아직 브리핑이 없어요.</p>';
  $('#older').hidden=!months.some(m=>!loaded.has(m));
 }
-const item=(it,ctx)=>{const u=safeUrl(it.u);return `<div class="it">${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${hl(it.t)}</a>`:`<b>${hl(it.t)}</b>`}<div class="m">${esc(it.s||'')}${it.p?' · '+esc(fmtTime(it.p)):''}${ctx?' · '+esc(ctx):''}</div>${it.d?`<p>${hl(it.d)}</p>`:''}</div>`};
+try{readSet=new Set(JSON.parse(localStorage.getItem('readUrls')||'[]'));unreadOnly=localStorage.getItem('unreadOnly')==='1'}catch(_){}
+function saveRead(){try{localStorage.setItem('readUrls',JSON.stringify([...readSet].slice(-5000)))}catch(_){}}
+const isRead=it=>readSet.has(it.u);
+const visible=its=>unreadOnly?its.filter(it=>!isRead(it)):its;
+function setRead(u,on){if(on){readSet.delete(u);readSet.add(u)}else readSet.delete(u);saveRead();
+ document.querySelectorAll('.it').forEach(el=>{if(el.dataset.u===u){el.classList.toggle('read',on);const b=el.querySelector('.rd');if(b)b.textContent=on?'읽음 ✓':'읽음 표시'}});
+ const c=document.querySelector('#unreadcnt');if(c&&window.__pool)c.textContent=unreadText(window.__pool)}
+function unreadText(pool){const n=pool.filter(it=>!isRead(it)).length;return `안 읽은 기사 ${n}건 / 전체 ${pool.length}건`}
+function readBar(pool,allBtn){window.__pool=pool;return `<div class="readbar"><button class="cat" id="unreadonly" aria-pressed="${unreadOnly}">안 읽은 기사만 보기</button>${allBtn&&pool.length?`<button class="cat" id="allread">이 목록 모두 읽음</button>`:''}<span id="unreadcnt">${unreadText(pool)}</span></div>`}
+const item=(it,ctx)=>{const u=safeUrl(it.u);const r=isRead(it);return `<div class="it${r?' read':''}" data-u="${esc(it.u)}">${u?`<a href="${esc(u)}" target="_blank" rel="noopener" data-open="1">${hl(it.t)}</a>`:`<b>${hl(it.t)}</b>`}<div class="m">${esc(it.s||'')}${it.p?' · '+esc(fmtTime(it.p)):''}${ctx?' · '+esc(ctx):''}<button class="rd" data-rd="1">${r?'읽음 ✓':'읽음 표시'}</button></div>${it.d?`<p>${hl(it.d)}</p>`:''}</div>`};
 
 function panel(b){
  const p=b.panel;if(!p)return'';
@@ -210,7 +226,8 @@ function dayView(){
  <p class="meta">${esc(fmtDate(b.date))} ${esc(b.slot)} · 새 기사 ${b.count||0}건 · 수집 ${esc(fmtTime(b.runAt))}</p>
  ${panel(b)}
  <div class="cats" role="group" aria-label="분야">${names.map(c=>`<button class="cat" data-c="${esc(c)}" aria-pressed="${c===selSec}">${esc(c)}</button>`).join('')}</div>
- ${secs.filter(s=>selSec==='전체'||s.name===selSec).map(s=>`<div class="sec"><h3>${esc(s.name)} <small>${s.items.length}건</small></h3><div class="list">${s.items.map(it=>item(it)).join('')}</div></div>`).join('')||'<div class="empty">이 시간대에 새로 모인 기사가 없어요.</div>'}
+ ${readBar(secs.filter(s=>selSec==='전체'||s.name===selSec).flatMap(s=>s.items),true)}
+ ${secs.filter(s=>selSec==='전체'||s.name===selSec).map(s=>{const v=visible(s.items);return v.length?`<div class="sec"><h3>${esc(s.name)} <small>${v.length}건${unreadOnly&&v.length<s.items.length?` (읽은 ${s.items.length-v.length}건 숨김)`:''}</small></h3><div class="list">${v.map(it=>item(it)).join('')}</div></div>`:''}).join('')||`<div class="empty">${unreadOnly&&secs.length?'이 시간대 기사를 모두 읽었어요.':'이 시간대에 새로 모인 기사가 없어요.'}</div>`}
  <p class="disc">기사는 각 언론사 RSS와 구글 뉴스에서 자동으로 모은 제목·요약이며, 전문은 원문 링크에서 보세요. 참고 신호는 투자 권유가 아닙니다.</p>`;
 }
 
@@ -240,7 +257,8 @@ function intView(){
  ${editing?`<form class="edit" id="addf"><input id="newname" maxlength="20" placeholder="카테고리 이름 — 예: 배당주" aria-label="카테고리 이름"><input id="newkw" placeholder="키워드, 쉼표로 구분 — 예: 배당, 고배당, 배당락" aria-label="키워드"><button class="btn">추가</button></form>
  <div class="edit"><button type="button" class="btn" id="push">GitHub에 저장</button><button type="button" class="btn ghost" id="done">완료</button></div>
  <p class="note">같은 이름으로 추가하면 키워드가 바뀌어요. 바꾼 내용은 이 화면에 바로 보이고, 'GitHub에 저장'을 해야 자동 수집에도 반영됩니다. 이미 모인 기사에서도 키워드로 찾아 보여줘요.</p>`:`<div class="edit"><button class="btn ghost" id="editb">카테고리 편집</button></div>`}
- ${ds.map(d=>`<div class="day">${esc(fmtDate(d))}</div><div class="list">${groups[d].map(g=>item(g.it,g.ctx)).join('')}</div>`).join('')||'<div class="empty">이 카테고리에 맞는 기사가 아직 없어요.</div>'}`;
+ ${readBar(ds.flatMap(d=>groups[d].map(g=>g.it)),false)}
+ ${ds.map(d=>{const v=groups[d].filter(g=>!unreadOnly||!isRead(g.it));return v.length?`<div class="day">${esc(fmtDate(d))}</div><div class="list">${v.map(g=>item(g.it,g.ctx)).join('')}</div>`:''}).join('')||`<div class="empty">${unreadOnly&&ds.length?'이 카테고리 기사를 모두 읽었어요.':'이 카테고리에 맞는 기사가 아직 없어요.'}</div>`}`;
 }
 
 const STOP=new Set('기자 뉴스 속보 종합 단독 포토 영상 사진 오늘 내일 어제 올해 내년 지난해 이번 지난 관련 위해 대한 통해 따라 이후 가운데 기사 만에 한다 했다 있다 없다 된다 됐다 이상 이하 이날 당시 최근 현재 대해 등 및 것 수 더 또 첫 중 년 월 일 억원 조원 만원 개월 시간 오전 오후 하루 이틀 사흘 연속 기준 대비 전년 동기 전날 전일 한경 매경 연합뉴스 머니투데이 이데일리 뉴시스 뉴스1 서울경제 아시아경제 헤럴드경제 파이낸셜뉴스 올라 내려 나서 밝혀 보여 받아 넘어 있어 없어 위한 하는 되는 대한민국 undefined null 조선비즈 비즈니스워치 한국경제 매일경제 YTN SBS KBS MBC JTBC 경향신문 한겨레 중앙일보 조선일보 동아일보 the and for with'.split(' '));
@@ -281,7 +299,7 @@ function searchView(){
   if(seen.has(it.u))return;if((it.t+' '+(it.d||'')+' '+(it.s||'')).toLowerCase().includes(k)){seen.add(it.u);hits.push({it,ctx:`${fmtDate(b.date)} ${b.slot} · ${n}`})}
  })));
  const rest=months.some(m=>!loaded.has(m));
- $('#view').innerHTML=`<h2 class="lead">“${esc(q)}” 검색 결과</h2><p class="meta">기사 ${hits.length}건${rest?' · 이전 달 기사도 찾는 중…':''}</p><div class="list">${hits.slice(0,300).map(h=>item(h.it,h.ctx)).join('')||'<div class="it">일치하는 기사가 없어요. 다른 단어로 찾아보세요.</div>'}</div>`;
+ $('#view').innerHTML=`<h2 class="lead">“${esc(q)}” 검색 결과</h2><p class="meta">기사 ${hits.length}건${rest?' · 이전 달 기사도 찾는 중…':''}</p>${readBar(hits.map(h=>h.it),false)}<div class="list">${hits.filter(h=>!unreadOnly||!isRead(h.it)).slice(0,300).map(h=>item(h.it,h.ctx)).join('')||'<div class="it">일치하는 기사가 없어요. 다른 단어로 찾아보세요.</div>'}</div>`;
  if(rest)loadAll().then(()=>q&&searchView());
 }
 
@@ -310,6 +328,14 @@ async function pushInt(){
  note(ok?(r?'카테고리 목록을 복사했어요. 열린 GitHub 편집 화면에서 내용을 모두 지우고 붙여넣은 뒤 Commit changes를 누르세요.':'카테고리 목록을 복사했어요. 저장소의 config/interests.json에 붙여넣고 Commit 하세요.'):'복사하지 못했어요. 이 내용을 config/interests.json에 붙여넣어 주세요: '+json);
 }
 
+function onOpen(e){const a=e.target.closest('a[data-open]');if(!a)return;const it=a.closest('.it');if(it)setRead(it.dataset.u,true)}
+document.addEventListener('click',e=>{
+ onOpen(e);
+ const rd=e.target.closest('[data-rd]');if(rd){const it=rd.closest('.it');setRead(it.dataset.u,!it.classList.contains('read'));return}
+ if(e.target.closest('#unreadonly')){unreadOnly=!unreadOnly;try{localStorage.setItem('unreadOnly',unreadOnly?'1':'0')}catch(_){}render();return}
+ if(e.target.closest('#allread')){(window.__pool||[]).forEach(it=>{readSet.delete(it.u);readSet.add(it.u)});saveRead();render();return}
+});
+document.addEventListener('auxclick',onOpen);
 $('#m-brief').addEventListener('click',()=>{mode='brief';editing=false;render()});
 $('#m-int').addEventListener('click',()=>{mode='int';render()});
 $('#m-cloud').addEventListener('click',()=>{mode='cloud';editing=false;render()});
