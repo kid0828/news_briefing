@@ -384,37 +384,72 @@ addEventListener('hashchange',()=>{const m=location.hash.match(/^#d-(\d{4}-\d{2}
 function nextRun(){const now=new Date(),h=now.getHours()+now.getMinutes()/60,n=[8,10,13,17].find(x=>x>h);$('#next').textContent=`매일 08:00 · 10:00 · 13:00 · 17:00 업데이트 — 다음 ${n?String(n).padStart(2,'0')+':00':'내일 08:00'}`}
 nextRun();setInterval(nextRun,60000);
 
-// ---------- 기기 간 읽음 동기화 (Firebase, 선택) ----------
+// ---------- 기기 간 읽음 동기화 (Firebase + 동기화 코드, 선택) ----------
 const FB_VER='13.4.0';
+let fb=null;
+function newCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';const r=new Uint32Array(24);crypto.getRandomValues(r);return [...r].map(x=>c[x%c.length]).join('')}
+function getCode(){try{return localStorage.getItem('syncCode')||''}catch(_){return ''}}
+function syncBox(){
+ const box=$('#sync');box.hidden=false;const code=getCode();
+ if(!fb){box.innerHTML='<span>동기화 준비 중…</span>';return}
+ if(!code){box.innerHTML='<button id="syncset">기기 간 읽음 공유</button>';return}
+ box.innerHTML=`<span class="on">● 동기화 중</span><button id="syncshow">코드 보기</button>`;
+}
+function syncPanel(){
+ const code=getCode();
+ $('#view').insertAdjacentHTML('afterbegin',`<div class="panel lite" id="syncpanel"><h3>기기 간 읽음 공유</h3>${code?`
+  <p>다른 기기에서 이 앱을 열고 '기기 간 읽음 공유' → '코드 입력'에 아래 코드를 넣으세요. 코드가 곧 비밀번호이니 남에게 알려 주지 마세요.</p>
+  <p><b style="font-size:20px;letter-spacing:.05em;word-break:break-all">${esc(code)}</b></p>
+  <div class="edit"><button class="btn" id="synccopy">코드 복사</button><button class="btn ghost" id="syncoff">이 기기에서 공유 끄기</button><button class="btn ghost" id="syncclose">닫기</button></div>`:`
+  <p>처음 쓰는 기기라면 새 코드를 만들고, 이미 코드가 있다면 입력하세요.</p>
+  <div class="edit"><button class="btn" id="syncnew">새 코드 만들기</button></div>
+  <form class="edit" id="syncform"><input id="synccode" placeholder="다른 기기의 동기화 코드 24자리" aria-label="동기화 코드" autocomplete="off"><button class="btn">코드 입력</button><button type="button" class="btn ghost" id="syncclose">닫기</button></form>`}</div>`);
+ try{window.scrollTo(0,0)}catch(_){}
+}
+function closePanel(){const p=$('#syncpanel');if(p)p.remove()}
+function connect(code){
+ if(!fb)return;const {F,db}=fb;
+ if(fb.unsub){fb.unsub();fb.unsub=null}sync=null;
+ if(!code){syncBox();return}
+ const ref=F.doc(db,'news_briefing','data','codes',code);
+ const write=(add,del)=>{const p={updatedAt:F.serverTimestamp()};if(add.length)p.h=F.arrayUnion(...add);if(del.length)p.h=F.arrayRemove(...del);return F.setDoc(ref,p,{merge:true}).catch(e=>note('읽음 기록을 저장하지 못했어요: '+(e.code||e.message)))};
+ sync=write;
+ (async()=>{
+  let done='';try{done=localStorage.getItem('syncedCode')||''}catch(_){}
+  if(done!==code){const local=[...readSet];if(!local.length)await write([],[]);for(let i=0;i<local.length;i+=1000)await write(local.slice(i,i+1000),[]);try{localStorage.setItem('syncedCode',code)}catch(_){}}
+  fb.unsub=F.onSnapshot(ref,snap=>{
+   const h=(snap.exists()&&snap.data().h)||[];
+   if(h.length>9000)F.setDoc(ref,{h:h.slice(-7000),updatedAt:F.serverTimestamp()});
+   readSet=new Set(h);saveRead();refreshReadDom();
+  },e=>note('동기화 연결이 끊겼어요: '+(e.code||e.message)));
+ })();
+ syncBox();
+}
 async function startSync(){
  let cfg=null;try{cfg=await getJSON('config/firebase.json')}catch(_){return}
  if(!cfg||!cfg.apiKey||!cfg.projectId)return;
- const box=$('#sync');box.hidden=false;box.innerHTML='<span>동기화 준비 중…</span>';
+ syncBox();
  try{
   const base=`https://www.gstatic.com/firebasejs/${FB_VER}/`;
   const load=window.__fbLoad||(u=>import(u));
-  const [{initializeApp},A,F]=await Promise.all([load(base+'firebase-app.js'),load(base+'firebase-auth.js'),load(base+'firebase-firestore.js')]);
-  const app=initializeApp(cfg);const auth=A.getAuth(app);const db=F.getFirestore(app);
-  let unsub=null;
-  const signIn=async()=>{const pv=new A.GoogleAuthProvider();try{await A.signInWithPopup(auth,pv)}catch(e){if(/popup|cancelled|blocked/i.test(e.code||''))await A.signInWithRedirect(auth,pv);else note('로그인하지 못했어요: '+(e.code||e.message))}};
-  try{await A.getRedirectResult(auth)}catch(_){}
-  A.onAuthStateChanged(auth,async user=>{
-   if(unsub){unsub();unsub=null}sync=null;
-   if(!user){box.innerHTML='<button id="login">로그인해서 기기 간 읽음 공유</button>';$('#login').onclick=signIn;return}
-   const ref=F.doc(db,'news_briefing','data','reads',user.uid);
-   sync=(add,del)=>{const p={updatedAt:F.serverTimestamp()};if(add.length)p.h=F.arrayUnion(...add);if(del.length)p.h=F.arrayRemove(...del);return F.setDoc(ref,p,{merge:true}).catch(e=>note('읽음 기록을 저장하지 못했어요: '+(e.code||e.message)))};
-   // 처음 로그인한 기기의 기록을 서버에 합칩니다
-   let done=null;try{done=localStorage.getItem('syncedUid')}catch(_){}
-   if(done!==user.uid){const local=[...readSet];for(let i=0;i<local.length;i+=1000)await sync(local.slice(i,i+1000),[]);try{localStorage.setItem('syncedUid',user.uid)}catch(_){}}
-   unsub=F.onSnapshot(ref,snap=>{
-    const h=(snap.exists()&&snap.data().h)||[];
-    if(h.length>9000){sync=null;F.setDoc(ref,{h:h.slice(-7000)},{merge:false}).finally(()=>{sync=(a,d)=>{const p={updatedAt:F.serverTimestamp()};if(a.length)p.h=F.arrayUnion(...a);if(d.length)p.h=F.arrayRemove(...d);return F.setDoc(ref,p,{merge:true})}})}
-    readSet=new Set(h);saveRead();refreshReadDom();
-   },e=>note('동기화 연결이 끊겼어요: '+(e.code||e.message)));
-   box.innerHTML=`<span class="on">● 동기화 중</span><button id="logout">로그아웃</button>`;$('#logout').onclick=()=>A.signOut(auth);
-  });
- }catch(e){box.innerHTML='<span>동기화를 쓸 수 없어요</span>';console.warn(e)}
+  const [{initializeApp},F]=await Promise.all([load(base+'firebase-app.js'),load(base+'firebase-firestore.js')]);
+  const app=initializeApp(cfg);fb={F,db:F.getFirestore(app),unsub:null};
+  connect(getCode());
+ }catch(e){$('#sync').innerHTML='<span>동기화를 쓸 수 없어요</span>';console.warn(e)}
 }
+document.addEventListener('click',e=>{
+ if(e.target.closest('#syncset')||e.target.closest('#syncshow')){closePanel();syncPanel();return}
+ if(e.target.closest('#syncclose')){closePanel();return}
+ if(e.target.closest('#syncnew')){const c=newCode();try{localStorage.setItem('syncCode',c)}catch(_){}closePanel();connect(c);syncPanel();return}
+ if(e.target.closest('#synccopy')){try{navigator.clipboard.writeText(getCode()).then(()=>note('코드를 복사했어요.'),()=>note('복사하지 못했어요. 코드를 직접 적어 두세요.'))}catch(_){note('복사하지 못했어요. 코드를 직접 적어 두세요.')}return}
+ if(e.target.closest('#syncoff')){try{localStorage.removeItem('syncCode');localStorage.removeItem('syncedCode')}catch(_){}closePanel();connect('');note('이 기기의 공유를 껐어요. 읽음 기록은 이 기기에 그대로 남아요.');return}
+});
+document.addEventListener('submit',e=>{
+ if(e.target.id!=='syncform')return;e.preventDefault();
+ const c=$('#synccode').value.trim().replace(/\s+/g,'');
+ if(c.length<20){note('코드는 24자리예요. 다시 확인해 주세요.');return}
+ try{localStorage.setItem('syncCode',c)}catch(_){}closePanel();connect(c);note('연결했어요. 다른 기기의 읽음 기록을 불러옵니다.');
+});
 const getJSON=async u=>{const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()};
 async function loadMonth(m,force){
  if(loaded.has(m)&&!force)return;
@@ -431,7 +466,7 @@ async function refresh(first){
   if(h&&first&&all.some(b=>b.date===h[1])&&h[1]!==(all[0]&&all[0].date))follow=false;
   if(follow){selDate=all[0]&&all[0].date;selSlot=null}
   else if(!selDate||!all.some(b=>b.date===selDate))selDate=(h&&all.some(b=>b.date===h[1]))?h[1]:(all[0]&&all[0].date);
-  if(first||!editing)render();
+  if(first||(!editing&&!document.querySelector('#syncpanel')))render();
  }catch(e){if(first)$('#view').innerHTML='<div class="empty">브리핑을 불러오지 못했어요. 새로고침해 주세요.</div>'}
 }
 (async()=>{
