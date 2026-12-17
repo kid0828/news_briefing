@@ -1,9 +1,6 @@
 {
-apiKey: "AIzaSyBd_FGbrLRqrIoupUxGZDfcDME9XwptL0w",
-  authDomain: "register-958f5.firebaseapp.com",
-  projectId: "register-958f5",
-  storageBucket: "register-958f5.firebasestorage.app",
-  messagingSenderId: "694853464805",
-  appId: "1:694853464805:web:a3f7d0a329aebf9338da0c",
-  measurementId: "G-X4MFKZ3RQC"
+ "apiKey": "",
+ "authDomain": "",
+ "projectId": "",
+ "appId": ""
 }
