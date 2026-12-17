@@ -26,6 +26,9 @@ header{background:var(--ink);color:var(--bg);padding:18px 0 0}
 header .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 header h1{margin:0;font-size:20px;font-weight:700}
 header h1 b{color:var(--acc)}
+.sync{display:flex;gap:8px;align-items:center;font-size:13px}
+.sync button{border:1px solid var(--bg);background:transparent;color:var(--bg);border-radius:999px;padding:4px 12px;min-height:36px;cursor:pointer;font-size:13px}
+.sync .on{color:#7fe0b4}
 .sched{font-size:14px;opacity:.8}
 .search{display:flex;gap:8px;margin:16px 0 0}
 .search input{flex:1;min-height:48px;border-radius:10px;border:0;padding:0 16px;font-size:16px;background:var(--bg);color:var(--ink)}
@@ -39,6 +42,7 @@ nav.menu button[aria-current=page]{opacity:1;border-bottom-color:var(--acc)}
   <div class="top">
    <h1>내 자산 뉴스 <b>브리핑</b></h1>
    <span class="sched" id="next">매일 08:00 · 10:00 · 13:00 · 17:00 업데이트</span>
+   <span class="sync" id="sync" hidden></span>
   </div>
   <form class="search" id="sform" role="search">
    <input id="q" type="search" placeholder="전체 기사 검색 — 예: 금리, 잔금대출, 반도체, 외국인" aria-label="기사 검색" autocomplete="off">
@@ -178,13 +182,24 @@ function dates(){
  $('#dates').innerHTML=Object.keys(by).sort().reverse().map(d=>`<button class="dbtn" data-d="${esc(d)}" aria-current="${d===selDate&&!q&&mode==='brief'}">${esc(fmtDate(d))}<small>${by[d].length}회</small></button>`).join('')||'<p class="meta">아직 브리핑이 없어요.</p>';
  $('#older').hidden=!months.some(m=>!loaded.has(m));
 }
-try{readSet=new Set(JSON.parse(localStorage.getItem('readUrls')||'[]'));unreadOnly=localStorage.getItem('unreadOnly')==='1'}catch(_){}
-function saveRead(){try{localStorage.setItem('readUrls',JSON.stringify([...readSet].slice(-5000)))}catch(_){}}
-const isRead=it=>readSet.has(it.u);
+// 기사 주소를 짧은 키로 바꿔 저장합니다 (기기 간 동기화 용량 절약)
+function H(str){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(36)}
+try{
+ const old=JSON.parse(localStorage.getItem('readUrls')||'[]');
+ readSet=new Set(old.map(x=>/^https?:/.test(x)?H(x):x));
+ unreadOnly=localStorage.getItem('unreadOnly')==='1';
+}catch(_){}
+function saveRead(){try{localStorage.setItem('readUrls',JSON.stringify([...readSet].slice(-8000)))}catch(_){}}
+const isRead=it=>readSet.has(H(it.u));
+let sync=null; // 로그인하면 Firebase 동기화 함수가 들어옵니다
 const visible=its=>unreadOnly?its.filter(it=>!isRead(it)):its;
-function setRead(u,on){if(on){readSet.delete(u);readSet.add(u)}else readSet.delete(u);saveRead();
+function setRead(u,on){const k=H(u);if(on){readSet.delete(k);readSet.add(k)}else readSet.delete(k);saveRead();if(sync)sync(on?[k]:[],on?[]:[k]);
  document.querySelectorAll('.it').forEach(el=>{if(el.dataset.u===u){el.classList.toggle('read',on);const b=el.querySelector('.rd');if(b)b.textContent=on?'읽음 ✓':'읽음 표시'}});
  const c=document.querySelector('#unreadcnt');if(c&&window.__pool)c.textContent=unreadText(window.__pool)}
+function refreshReadDom(){
+ document.querySelectorAll('.it').forEach(el=>{const on=readSet.has(H(el.dataset.u||''));el.classList.toggle('read',on);const b=el.querySelector('.rd');if(b)b.textContent=on?'읽음 ✓':'읽음 표시'});
+ const c=document.querySelector('#unreadcnt');if(c&&window.__pool)c.textContent=unreadText(window.__pool);
+}
 function unreadText(pool){const n=pool.filter(it=>!isRead(it)).length;return `안 읽은 기사 ${n}건 / 전체 ${pool.length}건`}
 function readBar(pool,allBtn){window.__pool=pool;return `<div class="readbar"><button class="cat" id="unreadonly" aria-pressed="${unreadOnly}">안 읽은 기사만 보기</button>${allBtn&&pool.length?`<button class="cat" id="allread">이 목록 모두 읽음</button>`:''}<span id="unreadcnt">${unreadText(pool)}</span></div>`}
 const item=(it,ctx)=>{const u=safeUrl(it.u);const r=isRead(it);return `<div class="it${r?' read':''}" data-u="${esc(it.u)}">${u?`<a href="${esc(u)}" target="_blank" rel="noopener" data-open="1">${hl(it.t)}</a>`:`<b>${hl(it.t)}</b>`}<div class="m">${esc(it.s||'')}${it.p?' · '+esc(fmtTime(it.p)):''}${ctx?' · '+esc(ctx):''}<button class="rd" data-rd="1">${r?'읽음 ✓':'읽음 표시'}</button></div>${it.d?`<p>${hl(it.d)}</p>`:''}</div>`};
@@ -333,7 +348,7 @@ document.addEventListener('click',e=>{
  onOpen(e);
  const rd=e.target.closest('[data-rd]');if(rd){const it=rd.closest('.it');setRead(it.dataset.u,!it.classList.contains('read'));return}
  if(e.target.closest('#unreadonly')){unreadOnly=!unreadOnly;try{localStorage.setItem('unreadOnly',unreadOnly?'1':'0')}catch(_){}render();return}
- if(e.target.closest('#allread')){(window.__pool||[]).forEach(it=>{readSet.delete(it.u);readSet.add(it.u)});saveRead();render();return}
+ if(e.target.closest('#allread')){const ks=(window.__pool||[]).map(it=>H(it.u));ks.forEach(k=>{readSet.delete(k);readSet.add(k)});saveRead();if(sync)sync(ks,[]);render();return}
 });
 document.addEventListener('auxclick',onOpen);
 $('#m-brief').addEventListener('click',()=>{mode='brief';editing=false;render()});
@@ -369,6 +384,37 @@ addEventListener('hashchange',()=>{const m=location.hash.match(/^#d-(\d{4}-\d{2}
 function nextRun(){const now=new Date(),h=now.getHours()+now.getMinutes()/60,n=[8,10,13,17].find(x=>x>h);$('#next').textContent=`매일 08:00 · 10:00 · 13:00 · 17:00 업데이트 — 다음 ${n?String(n).padStart(2,'0')+':00':'내일 08:00'}`}
 nextRun();setInterval(nextRun,60000);
 
+// ---------- 기기 간 읽음 동기화 (Firebase, 선택) ----------
+const FB_VER='13.4.0';
+async function startSync(){
+ let cfg=null;try{cfg=await getJSON('config/firebase.json')}catch(_){return}
+ if(!cfg||!cfg.apiKey||!cfg.projectId)return;
+ const box=$('#sync');box.hidden=false;box.innerHTML='<span>동기화 준비 중…</span>';
+ try{
+  const base=`https://www.gstatic.com/firebasejs/${FB_VER}/`;
+  const load=window.__fbLoad||(u=>import(u));
+  const [{initializeApp},A,F]=await Promise.all([load(base+'firebase-app.js'),load(base+'firebase-auth.js'),load(base+'firebase-firestore.js')]);
+  const app=initializeApp(cfg);const auth=A.getAuth(app);const db=F.getFirestore(app);
+  let unsub=null;
+  const signIn=async()=>{const pv=new A.GoogleAuthProvider();try{await A.signInWithPopup(auth,pv)}catch(e){if(/popup|cancelled|blocked/i.test(e.code||''))await A.signInWithRedirect(auth,pv);else note('로그인하지 못했어요: '+(e.code||e.message))}};
+  try{await A.getRedirectResult(auth)}catch(_){}
+  A.onAuthStateChanged(auth,async user=>{
+   if(unsub){unsub();unsub=null}sync=null;
+   if(!user){box.innerHTML='<button id="login">로그인해서 기기 간 읽음 공유</button>';$('#login').onclick=signIn;return}
+   const ref=F.doc(db,'news_briefing','data','reads',user.uid);
+   sync=(add,del)=>{const p={updatedAt:F.serverTimestamp()};if(add.length)p.h=F.arrayUnion(...add);if(del.length)p.h=F.arrayRemove(...del);return F.setDoc(ref,p,{merge:true}).catch(e=>note('읽음 기록을 저장하지 못했어요: '+(e.code||e.message)))};
+   // 처음 로그인한 기기의 기록을 서버에 합칩니다
+   let done=null;try{done=localStorage.getItem('syncedUid')}catch(_){}
+   if(done!==user.uid){const local=[...readSet];for(let i=0;i<local.length;i+=1000)await sync(local.slice(i,i+1000),[]);try{localStorage.setItem('syncedUid',user.uid)}catch(_){}}
+   unsub=F.onSnapshot(ref,snap=>{
+    const h=(snap.exists()&&snap.data().h)||[];
+    if(h.length>9000){sync=null;F.setDoc(ref,{h:h.slice(-7000)},{merge:false}).finally(()=>{sync=(a,d)=>{const p={updatedAt:F.serverTimestamp()};if(a.length)p.h=F.arrayUnion(...a);if(d.length)p.h=F.arrayRemove(...d);return F.setDoc(ref,p,{merge:true})}})}
+    readSet=new Set(h);saveRead();refreshReadDom();
+   },e=>note('동기화 연결이 끊겼어요: '+(e.code||e.message)));
+   box.innerHTML=`<span class="on">● 동기화 중</span><button id="logout">로그아웃</button>`;$('#logout').onclick=()=>A.signOut(auth);
+  });
+ }catch(e){box.innerHTML='<span>동기화를 쓸 수 없어요</span>';console.warn(e)}
+}
 const getJSON=async u=>{const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()};
 async function loadMonth(m,force){
  if(loaded.has(m)&&!force)return;
@@ -392,6 +438,7 @@ async function refresh(first){
  try{serverInt=(await getJSON('config/interests.json')).categories}catch(_){}
  try{const l=JSON.parse(localStorage.getItem('interests2')||'null');if(Array.isArray(l))interests=l}catch(_){}
  await refresh(true);
+ startSync();
  setInterval(()=>refresh(false),3*60*1000);
 })();
 }
